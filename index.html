@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<title>Tool selection</title>
+<style>
+html,body{margin:0;height:100%;background:#eff5fa;color:#133957;font:16px/1.5 "Segoe UI",sans-serif}
+body{display:grid;place-items:center}main{max-width:430px;width:80%;background:#fff;padding:34px;border-top:4px solid #ffcf39;border-radius:6px;box-sizing:border-box}
+h1{font-size:1.4rem;margin:0 0 6px}p{margin:0;color:#446582}progress{accent-color:#174c80;margin-top:18px;width:100%}
+iframe{width:100%;height:100%;border:0;display:block}
+</style></head>
+<body><main><h1 id="h">Full link required</h1><p id="message">Open the complete link shared with you, including the part after #.</p><progress id="progress" hidden></progress></main>
+<script>
+(async()=>{
+ const h=document.getElementById('h'),note=document.getElementById('message'),bar=document.getElementById('progress');
+ const keyPart=location.hash.slice(1);
+ if(!/^[A-Za-z0-9_-]{43}$/.test(keyPart)){addEventListener('hashchange',()=>location.reload());return}
+ try{
+  const raw=Uint8Array.from(atob(keyPart.replace(/-/g,'+').replace(/_/g,'/')+'='),x=>x.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  h.textContent='Opening tool selection';note.textContent='Loading the shared catalog…';bar.hidden=false;
+  const parts=["bundle1.bin","bundle2.bin","bundle3.bin","bundle4.bin"];bar.max=parts.length+1;bar.value=0;
+  const blocks=await Promise.all(parts.map(async file=>{
+    const res=await fetch(file,{referrerPolicy:'no-referrer',credentials:'omit'});
+    if(!res.ok)throw Error('download');
+    const b=await res.arrayBuffer();bar.value++;return b
+  }));
+  const all=await new Blob(blocks).arrayBuffer();
+  note.textContent='Checking the link and preparing the tools…';
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(all,0,12)},key,new Uint8Array(all,12));
+  const bytes=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+  const url=URL.createObjectURL(new Blob([bytes],{type:'text/html;charset=utf-8'}));
+  const frame=document.createElement('iframe');frame.title='Tool selection';frame.referrerPolicy='no-referrer';
+  frame.style.display='none';frame.src=url;bar.value=bar.max;document.body.append(frame);
+  frame.addEventListener('load',()=>{frame.style.display='block';document.querySelector('main').remove();document.title=frame.contentDocument.title});
+ }catch(err){
+  bar.hidden=true;h.textContent='Unable to open the site';
+  note.textContent=err.name==='OperationError'?'Use the complete original link.':'Check your connection and reopen the full link in a current browser.'
+ }
+})();
+</script></body></html>
+
